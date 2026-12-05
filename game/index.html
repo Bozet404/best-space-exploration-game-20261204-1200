@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Pale Signal — Survey the Vela Reach</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #070b24; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eaf2ff; }
+  #game { position: fixed; inset: 0; display: block; }
+  .panel { position: fixed; background: rgba(8, 14, 38, 0.82); border: 1px solid rgba(127, 231, 255, 0.28); border-radius: 10px; backdrop-filter: blur(2px); }
+  /* Top bar: clock, fuel, hull, credits, resources */
+  #topbar { top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 18px; padding: 8px 14px; z-index: 5; }
+  #topbar .title { font-size: 20px; font-weight: 800; letter-spacing: 2px; color: #ffd166; white-space: nowrap; }
+  #topbar .title small { display: block; font-size: 10px; letter-spacing: 1px; color: #9db8e8; font-weight: 600; }
+  .stat { text-align: left; }
+  .stat .label { font-size: 10px; letter-spacing: 1px; color: #9db8e8; text-transform: uppercase; }
+  .stat .value { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #credits { color: #7dffb0; }
+  .bar { width: 110px; height: 9px; background: rgba(255,255,255,0.14); border-radius: 5px; overflow: hidden; margin-top: 2px; }
+  .bar-fill { height: 100%; background: #7fe7ff; border-radius: 5px; transition: width 0.2s; }
+  .bar-fill.low { background: #ff6b6b; }
+  .res { display: flex; gap: 12px; margin-left: auto; }
+  .res .chip { font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .res .chip b { font-size: 15px; }
+  /* Target panel, left */
+  #target { top: 76px; left: 10px; width: 250px; padding: 12px; z-index: 5; }
+  #target h2 { font-size: 12px; letter-spacing: 1px; color: #9db8e8; text-transform: uppercase; margin-bottom: 4px; }
+  #target-name { font-size: 19px; font-weight: 800; }
+  #target-dist { font-size: 12px; color: #9db8e8; margin: 2px 0 8px; }
+  .planet-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+  .planet-res { color: #7fe7ff; font-weight: 700; white-space: nowrap; }
+  /* Log panel, right */
+  #logpanel { top: 76px; right: 10px; width: 320px; padding: 12px; z-index: 5; }
+  #logpanel h2 { font-size: 12px; letter-spacing: 1px; color: #9db8e8; text-transform: uppercase; margin-bottom: 6px; }
+  .log-row { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.35; padding: 3px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+  .log-sol { color: #ffd166; font-weight: 700; white-space: nowrap; }
+  /* Bottom bar: buttons + hint */
+  #bottombar { bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 8px 10px; z-index: 5; }
+  button { font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; color: #06101f; background: #7fe7ff; border: none; border-radius: 7px; padding: 9px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { background: #a8f0ff; }
+  button:disabled { background: rgba(255,255,255,0.18); color: rgba(255,255,255,0.55); cursor: default; }
+  button.alt { background: rgba(255,255,255,0.14); color: #eaf2ff; border: 1px solid rgba(255,255,255,0.25); }
+  button.alt:hover { background: rgba(255,255,255,0.26); }
+  button.warn { background: #ffd166; }
+  #hint { font-size: 11.5px; color: #9db8e8; white-space: nowrap; }
+  /* Banner, centre */
+  #banner { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); background: rgba(8, 14, 38, 0.9); border: 1px solid #ffd166; color: #ffd166; font-weight: 700; font-size: 15px; padding: 9px 18px; border-radius: 8px; z-index: 6; }
+  /* Overlays */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 7, 22, 0.72); z-index: 10; }
+  .overlay.hidden, .hidden { display: none !important; }
+  .card { background: #0b1233; border: 1px solid rgba(127, 231, 255, 0.35); border-radius: 14px; padding: 28px 32px; max-width: 560px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+  .card h1 { font-size: 34px; letter-spacing: 3px; color: #ffd166; }
+  .card h2 { font-size: 15px; color: #7fe7ff; letter-spacing: 1px; margin: 6px 0 14px; font-weight: 600; }
+  .card p { font-size: 14px; line-height: 1.55; color: #c9d8f5; margin-bottom: 12px; text-align: left; }
+  .card .keys { text-align: left; font-size: 13px; line-height: 1.9; color: #eaf2ff; margin: 0 0 16px 8px; }
+  .card .keys b { color: #ffd166; }
+  .card button { font-size: 16px; padding: 12px 26px; }
+  #end-title.win { color: #7dffb0; }
+  #end-title.lose { color: #ff6b6b; }
+  #end-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 18px; font-size: 14px; color: #c9d8f5; }
+  #end-stats b { color: #fff; font-size: 18px; }
+  #goal { font-size: 12px; color: #9db8e8; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="topbar" class="panel">
+  <div class="title">PALE SIGNAL<small>SURVEY THE VELA REACH</small></div>
+  <div class="stat"><div class="label">Sols left</div><div class="value" id="sols">45</div></div>
+  <div class="stat"><div class="label">Fuel <span id="fuel-num">100 / 100</span></div><div class="bar"><div class="bar-fill" id="fuel-bar" style="width:100%"></div></div></div>
+  <div class="stat"><div class="label">Hull <span id="hull-num">100 / 100</span></div><div class="bar"><div class="bar-fill" id="hull-bar" style="width:100%"></div></div></div>
+  <div class="stat"><div class="label">Credits</div><div class="value" id="credits">0 cr</div><div id="goal">Goal 10,000 cr</div></div>
+  <div class="res">
+    <span class="chip" style="color:#7fe7ff">He-3 <b id="res-he3">0</b></span>
+    <span class="chip" style="color:#ffb454">Titanium <b id="res-ti">0</b></span>
+    <span class="chip" style="color:#c78bff">Xeno <b id="res-xeno">0</b></span>
+    <span class="chip" style="color:#9fd8ff">Ice <b id="res-ice">0</b></span>
+    <span class="chip" style="color:#ffd166">◈ <b id="sig">0/3 signals</b></span>
+  </div>
+</div>
+
+<div id="target" class="panel">
+  <h2>Target system</h2>
+  <div id="target-name">Port Vela</div>
+  <div id="target-dist">Docked here</div>
+  <div id="target-planets"></div>
+</div>
+
+<div id="logpanel" class="panel">
+  <h2>Discovery log</h2>
+  <div id="log"></div>
+</div>
+
+<div id="banner" class="hidden"></div>
+
+<div id="bottombar" class="panel">
+  <button id="btn-scan">SCAN (S)</button>
+  <button id="btn-survey" class="warn">SURVEY (E)</button>
+  <button id="btn-refuel">REFUEL (F)</button>
+  <button id="btn-pause" class="alt">PAUSE (P)</button>
+  <button id="btn-mute" class="alt">SOUND ON (M)</button>
+  <button id="btn-help" class="alt">HELP (H)</button>
+  <button id="btn-restart" class="alt">RESTART</button>
+  <span id="hint">WASD / arrows to fly · click a system to target it</span>
+</div>
+
+<div id="start-overlay" class="overlay">
+  <div class="card">
+    <h1>PALE SIGNAL</h1>
+    <h2>A SURVEY OF THE VELA REACH</h2>
+    <p>You fly the survey skiff <b>Lumen</b>. Fourteen systems wait out there, and the charts are blank. Scan a system to reveal what its planets hold, fly in close, and survey what is worth taking. Fuel, time and hull are all finite — the far systems pay more, and cost more to reach.</p>
+    <p>Three systems hide an anomaly. Find all three signals and the uncharted <b>Pale Signal</b> system reveals itself — and its xenocrystal vault.</p>
+    <div class="keys">
+      <b>WASD / arrows</b> — thrust (drift is real; counter-thrust to stop)<br>
+      <b>Click a system</b> — target it &nbsp;·&nbsp; <b>S</b> — scan (−4 fuel)<br>
+      <b>E</b> — survey a revealed planet in range<br>
+      <b>F</b> — refuel at Port Vela (1 credit per unit)<br>
+      <b>P</b> pause · <b>M</b> sound · <b>H</b> help
+    </div>
+    <p style="text-align:center">Win: bank <b>10,000 credits</b>, or chart every system, before the 45 sols run out.</p>
+    <button id="btn-start">LAUNCH SURVEY</button>
+  </div>
+</div>
+
+<div id="pause-overlay" class="overlay hidden">
+  <div class="card">
+    <h1 style="font-size:26px">PAUSED</h1>
+    <p style="text-align:center">The Reach waits. Your fuel does not burn while paused.</p>
+    <button id="btn-resume">RESUME</button>
+  </div>
+</div>
+
+<div id="help-overlay" class="overlay hidden">
+  <div class="card">
+    <h1 style="font-size:26px">HOW TO PLAY</h1>
+    <div class="keys">
+      <b>WASD / arrows</b> — thrust. The skiff drifts; tap the opposite key to slow down.<br>
+      <b>Click a system</b> — target it. The panel on the left shows its planets.<br>
+      <b>S or SCAN</b> — scan the target (range 1,400, costs 4 fuel). Reveals planets and their cargo.<br>
+      <b>E or SURVEY</b> — survey a revealed planet within 260 of the skiff. Credits are paid at once.<br>
+      <b>F or REFUEL</b> — only while docked at Port Vela. 1 credit per fuel unit.<br>
+      <b>Asteroid belts</b> — grey rocks around some systems. A hit costs 10% hull.<br>
+      <b>Anomalies</b> — three systems hide a signal. Find all three to reveal the Pale Signal system and its vault.<br>
+      <b>Win</b> — 10,000 credits, or chart all 14 systems. <b>Lose</b> — sols run out, hull hits 0%, or tanks run dry away from home.
+    </div>
+    <button id="btn-help-close">CLOSE</button>
+  </div>
+</div>
+
+<div id="end-overlay" class="overlay hidden">
+  <div class="card">
+    <h1 id="end-title">GRAND SURVEY COMPLETE</h1>
+    <h2 id="end-reason"></h2>
+    <div id="end-stats"></div>
+    <button id="btn-again">FLY AGAIN</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
